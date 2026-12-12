@@ -1,0 +1,7 @@
+{
+  "level": "super",
+  "lead": "ops",
+  "boundary": "work",
+  "nests": ["alpha", "delta"],
+  "promoted": ["alpha"]
+}

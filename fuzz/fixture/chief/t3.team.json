@@ -1,0 +1,8 @@
+{
+  "level": "super",
+  "lead": "chief",
+  "avatar": "🏠",
+  "boundary": "home",
+  "nests": ["alpha", "~/code/t3code/apps/web/plugins/crew/fuzz/fixture/beta", "gamma"],
+  "promoted": ["gamma"]
+}
