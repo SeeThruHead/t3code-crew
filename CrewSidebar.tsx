@@ -115,15 +115,15 @@ function OtherThreads(props: {
   threads: ReadonlyArray<EnvironmentThreadShell>;
   route: RouteThread | null;
 }) {
-  const [open, setOpen] = useState(false);
+  const [toggled, setToggled] = useState<boolean | null>(null);
   const routeIsHere = props.threads.some((thread) => isRouteThread(props.route, thread));
-  const expanded = open || routeIsHere;
+  const expanded = toggled ?? routeIsHere;
   return (
     <section aria-label="Other threads" className="flex flex-col gap-1">
       <button
         type="button"
         aria-expanded={expanded}
-        onClick={() => setOpen(!expanded)}
+        onClick={() => setToggled(!expanded)}
         className="flex items-center gap-1 px-2 text-xs font-medium text-sidebar-muted-foreground hover:text-sidebar-foreground"
       >
         <ChevronRightIcon
