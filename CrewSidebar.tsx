@@ -72,7 +72,7 @@ function CaptainRow(props: { captain: Captain; route: RouteThread | null }) {
     if (captain.lead !== null) openThread(captain.lead);
   };
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem className="relative">
       <SidebarMenuButton
         isActive={captain.lead !== null && isRouteThread(route, captain.lead)}
         aria-disabled={captain.lead === null}
@@ -83,6 +83,7 @@ function CaptainRow(props: { captain: Captain; route: RouteThread | null }) {
         <span className="min-w-0 flex-1 truncate">{captain.name}</span>
         {captain.lead === null ? null : <StatusDot thread={captain.lead} />}
         <NeedsYouBadge count={needsYouCount(captain)} />
+        {isSuper ? <span aria-hidden className="w-5 shrink-0" /> : null}
       </SidebarMenuButton>
       {isSuper ? (
         <button
@@ -90,7 +91,7 @@ function CaptainRow(props: { captain: Captain; route: RouteThread | null }) {
           aria-label={expanded ? `Collapse ${captain.name}` : `Expand ${captain.name}`}
           aria-expanded={expanded}
           onClick={() => setToggled(!expanded)}
-          className="absolute end-1 top-1.5 flex size-5 items-center justify-center rounded-sm text-sidebar-muted-foreground hover:text-sidebar-foreground"
+          className="absolute top-1.5 right-1 flex size-5 items-center justify-center rounded-sm text-sidebar-muted-foreground hover:text-sidebar-foreground"
         >
           <ChevronRightIcon
             aria-hidden

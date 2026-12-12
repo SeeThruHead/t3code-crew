@@ -44,6 +44,7 @@ const thread = (input: {
     },
     archivedAt: null,
     deletedAt: null,
+    pinnedAt: null,
     settledAt: input.settled ? "2026-12-12T00:00:00.000Z" : null,
     settledOverride: null,
     updatedAt: input.updatedAt ?? "2026-12-12T00:00:00.000Z",
@@ -118,6 +119,32 @@ describe("buildCrew", () => {
 
   it("leaves threads no captain claims for the other-threads list", () => {
     expect(crew.unplaced.map((each) => each.id)).toEqual(["stray"]);
+  });
+
+  it("without any config, makes captains of project-named and pinned threads on that machine's side", () => {
+    const billing = project({ id: "billing", root: "/Users/sth/billing", environmentId: WORK });
+    const billingLead = thread({
+      id: "billing-lead",
+      title: "billing",
+      projectId: "billing",
+      environmentId: WORK,
+    });
+    const billingWorker = thread({
+      id: "billing-worker",
+      title: "Invoice rounding",
+      projectId: "billing",
+      environmentId: WORK,
+    });
+    const pinnedTopMac = { ...topMac, pinnedAt: "2026-12-12T00:00:00.000Z" };
+    const unconfigured = buildCrew({
+      configured: [],
+      projects: [billing],
+      threads: [billingLead, billingWorker, pinnedTopMac],
+      environmentBoundaries: (environmentId) => (environmentId === WORK ? "work" : null),
+    });
+    expect(unconfigured.sections.map((section) => section.boundary)).toEqual(["work"]);
+    expect(names(unconfigured.sections[0]?.captains ?? [])).toEqual(["billing", "top-mac"]);
+    expect(captainOfThread(unconfigured, billingWorker)?.name).toBe("billing");
   });
 
   it("drops settled threads from workers", () => {

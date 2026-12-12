@@ -188,10 +188,51 @@ const stillNestedUnder = (
   return nesting.nested.filter((nested) => !nesting.promotedKeys.has(specKey(nested)));
 };
 
-const boundaryOf = (spec: CaptainSpec, nestings: ReadonlyArray<Nesting>): Boundary =>
-  spec.boundary ??
-  nestings.find((nesting) => nestsSpec(nesting, spec))?.superSpec.boundary ??
+export type EnvironmentBoundaries = (environmentId: EnvironmentId) => Boundary | null;
+
+const boundaryOf = (input: {
+  readonly spec: CaptainSpec;
+  readonly nestings: ReadonlyArray<Nesting>;
+  readonly environmentBoundaries: EnvironmentBoundaries;
+}): Boundary =>
+  input.spec.boundary ??
+  input.nestings.find((nesting) => nestsSpec(nesting, input.spec))?.superSpec.boundary ??
+  input.environmentBoundaries(input.spec.environmentId) ??
   "home";
+
+const isTopLevelThread = (thread: EnvironmentThreadShell): boolean =>
+  isListed(thread) && thread.lineage.parentThreadId === null;
+
+const leadsByProjectName = (
+  project: EnvironmentProject,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): boolean =>
+  threads.some(
+    (thread) =>
+      thread.environmentId === project.environmentId &&
+      isTopLevelThread(thread) &&
+      thread.title.trim() === project.title.trim(),
+  );
+
+const conventionSpecs = (input: {
+  readonly projects: ReadonlyArray<EnvironmentProject>;
+  readonly configuredSpecs: ReadonlyArray<CaptainSpec>;
+  readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+}): ReadonlyArray<CaptainSpec> => {
+  const configuredProjectIds = new Set(
+    input.configuredSpecs.flatMap((spec) => (spec.project === null ? [] : [spec.project.id])),
+  );
+  const projectLeads = input.projects
+    .filter((project) => !configuredProjectIds.has(project.id))
+    .filter((project) => leadsByProjectName(project, input.threads))
+    .map((project) => ({ ...specOfName(project.title.trim(), project.environmentId), project }));
+  const named = new Set([...input.configuredSpecs, ...projectLeads].map(specKey));
+  const pinnedLeads = input.threads
+    .filter((thread) => thread.pinnedAt !== null && isTopLevelThread(thread))
+    .map((thread) => specOfName(thread.title.trim(), thread.environmentId))
+    .filter((spec) => !named.has(specKey(spec)));
+  return [...projectLeads, ...pinnedLeads];
+};
 
 const everySpec = (
   projectSpecs: ReadonlyArray<CaptainSpec>,
@@ -245,10 +286,17 @@ const sectionsOf = (captains: ReadonlyArray<Captain>): ReadonlyArray<CrewSection
 
 export const buildCrew = (input: {
   readonly configured: ReadonlyArray<ConfiguredProject>;
+  readonly projects?: ReadonlyArray<EnvironmentProject>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
+  readonly environmentBoundaries?: EnvironmentBoundaries;
 }): Crew => {
   const threads = input.threads.filter(isLive).toSorted(newestFirst);
-  const projectSpecs = input.configured.map(specOfProject);
+  const environmentBoundaries = input.environmentBoundaries ?? (() => null);
+  const configuredSpecs = input.configured.map(specOfProject);
+  const projectSpecs = [
+    ...configuredSpecs,
+    ...conventionSpecs({ projects: input.projects ?? [], configuredSpecs, threads }),
+  ];
   const nestings = resolveNestings(projectSpecs);
   const specs = everySpec(projectSpecs, nestings);
   const leadKeys = leadKeysOf(specs, threads);
@@ -259,7 +307,7 @@ export const buildCrew = (input: {
       name: spec.name,
       avatar: spec.avatar,
       level: spec.level,
-      boundary: boundaryOf(spec, nestings),
+      boundary: boundaryOf({ spec, nestings, environmentBoundaries }),
       lead,
       workers: threads.filter((thread) => isWorkerOf({ thread, spec, lead, leadKeys })),
       nested: stillNestedUnder(spec, nestings).map(toCaptain),

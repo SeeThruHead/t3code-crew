@@ -6,6 +6,7 @@ import { environmentProjects, projectEnvironment } from "~/state/projects";
 import { environmentThreadShells } from "~/state/threads";
 
 import { buildCrew, type ConfiguredProject } from "./Crew";
+import { environmentBoundary } from "./environmentBoundaries";
 import { parseTeamConfig, TEAM_CONFIG_FILE_NAME } from "./TeamConfig";
 
 const teamConfigFileAtom = (project: EnvironmentProject) =>
@@ -32,6 +33,8 @@ export const crewAtom = Atom.make((get) => {
     configured: projects.flatMap((project) =>
       configuredProject(project, get(teamConfigFileAtom(project))),
     ),
+    projects,
     threads: get(environmentThreadShells.quietThreadShellsAtom),
+    environmentBoundaries: environmentBoundary,
   });
 });
