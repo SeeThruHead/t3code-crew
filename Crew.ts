@@ -45,6 +45,11 @@ export type Crew = {
 
 const BOUNDARY_ORDER: ReadonlyArray<Boundary> = ["home", "work"];
 
+const boundaryOrderFrom = (localBoundary: Boundary): ReadonlyArray<Boundary> => [
+  localBoundary,
+  ...BOUNDARY_ORDER.filter((boundary) => boundary !== localBoundary),
+];
+
 const threadKey = (thread: Pick<EnvironmentThreadShell, "environmentId" | "id">): string =>
   `${thread.environmentId}:${thread.id}`;
 
@@ -278,17 +283,23 @@ const placedThreadKeys = (captains: ReadonlyArray<Captain>): ReadonlySet<string>
     ]),
   );
 
-const sectionsOf = (captains: ReadonlyArray<Captain>): ReadonlyArray<CrewSection> =>
-  BOUNDARY_ORDER.map((boundary) => ({
-    boundary,
-    captains: captains.filter((captain) => captain.boundary === boundary),
-  })).filter((section) => section.captains.length > 0);
+const sectionsOf = (input: {
+  readonly captains: ReadonlyArray<Captain>;
+  readonly localBoundary: Boundary;
+}): ReadonlyArray<CrewSection> =>
+  boundaryOrderFrom(input.localBoundary)
+    .map((boundary) => ({
+      boundary,
+      captains: input.captains.filter((captain) => captain.boundary === boundary),
+    }))
+    .filter((section) => section.captains.length > 0);
 
 export const buildCrew = (input: {
   readonly configured: ReadonlyArray<ConfiguredProject>;
   readonly projects?: ReadonlyArray<EnvironmentProject>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly environmentBoundaries?: EnvironmentBoundaries;
+  readonly localBoundary?: Boundary;
 }): Crew => {
   const threads = input.threads.filter(isLive).toSorted(newestFirst);
   const environmentBoundaries = input.environmentBoundaries ?? (() => null);
@@ -315,7 +326,10 @@ export const buildCrew = (input: {
   };
   const placed = placedThreadKeys(specs.map(toCaptain));
   return {
-    sections: sectionsOf(topLevelSpecs(projectSpecs, nestings).map(toCaptain)),
+    sections: sectionsOf({
+      captains: topLevelSpecs(projectSpecs, nestings).map(toCaptain),
+      localBoundary: input.localBoundary ?? "home",
+    }),
     unplaced: threads.filter((thread) => isListed(thread) && !placed.has(threadKey(thread))),
   };
 };

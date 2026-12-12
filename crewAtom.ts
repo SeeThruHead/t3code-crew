@@ -1,7 +1,8 @@
-import type { ProjectReadFileResult } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectReadFileResult } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AsyncResult, Atom } from "effect/reactivity";
 
+import { localEnvironmentIdAtom } from "~/state/primaryEnvironment";
 import { environmentProjects, projectEnvironment } from "~/state/projects";
 import { environmentThreadShells } from "~/state/threads";
 
@@ -27,6 +28,9 @@ const configuredProject = (
   return config === null ? [] : [{ project, config }];
 };
 
+const localBoundaryOf = (environmentId: EnvironmentId | null) =>
+  environmentId === null ? "home" : (environmentBoundary(environmentId) ?? "home");
+
 export const crewAtom = Atom.make((get) => {
   const projects = get(environmentProjects.projectsAtom).filter((project) => !project.isScratch);
   return buildCrew({
@@ -36,5 +40,6 @@ export const crewAtom = Atom.make((get) => {
     projects,
     threads: get(environmentThreadShells.quietThreadShellsAtom),
     environmentBoundaries: environmentBoundary,
+    localBoundary: localBoundaryOf(get(localEnvironmentIdAtom)),
   });
 });

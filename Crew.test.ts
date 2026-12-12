@@ -101,6 +101,18 @@ describe("buildCrew", () => {
     expect(names(crew.sections[1]?.captains ?? [])).toEqual(["top-mac"]);
   });
 
+  it("puts the section of the machine you are at on top", () => {
+    const atWork = buildCrew({
+      configured: [
+        configured(code, chiefConfig),
+        configured(work, { level: "orchestrator", lead: "top-mac", boundary: "work" }),
+      ],
+      threads: [chief, topMac],
+      localBoundary: "work",
+    });
+    expect(atWork.sections.map((section) => section.boundary)).toEqual(["work", "home"]);
+  });
+
   it("nests the leads a super lists, except promoted ones, by name or by folder", () => {
     const chiefCaptain = crew.sections[0]?.captains[0];
     expect(names(chiefCaptain?.nested ?? [])).toEqual(["storm", "effect-ui"]);
