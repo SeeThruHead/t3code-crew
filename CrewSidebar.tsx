@@ -13,6 +13,7 @@ import {
 } from "~/components/ui/sidebar";
 import { cn } from "~/lib/utils";
 
+import { ClaudeUsagePanel } from "./ClaudeUsagePanel";
 import { leadsThread, type Captain, type Crew } from "./Crew";
 import {
   CaptainAvatar,
@@ -167,9 +168,12 @@ export function CrewSidebar() {
   const crew = useAtomValue(crewAtom);
   const route = useRouteThread();
   return (
-    <nav aria-label="Crew" className="flex flex-col gap-4">
-      <CrewSections crew={crew} route={route} />
-      {crew.unplaced.length > 0 ? <OtherThreads threads={crew.unplaced} route={route} /> : null}
-    </nav>
+    <>
+      <ClaudeUsagePanel />
+      <nav aria-label="Crew" className="flex flex-col gap-4 pt-3">
+        <CrewSections crew={crew} route={route} />
+        {crew.unplaced.length > 0 ? <OtherThreads threads={crew.unplaced} route={route} /> : null}
+      </nav>
+    </>
   );
 }
