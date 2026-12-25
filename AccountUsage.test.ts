@@ -2,7 +2,8 @@ import type { EnvironmentId, ServerProvider } from "@t3tools/contracts";
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import { describe, expect, it } from "vite-plus/test";
 
-import { claudeAccounts } from "./ClaudeUsage";
+import { accountsInSection, usageAccounts } from "./AccountUsage";
+import type { Boundary } from "./TeamConfig";
 
 const NOW = Date.parse("2026-12-23T19:00:00.000Z");
 
@@ -62,12 +63,24 @@ const machines = (
     ]),
   );
 
+const BOUNDARY_BY_MACHINE: Readonly<Record<string, Boundary>> = {
+  "env-0": "work",
+  "env-1": "home",
+};
+
+const accountsOn = (presentations: LimitPresentations, now: number) =>
+  usageAccounts({
+    presentations,
+    environmentBoundaries: (environmentId) => BOUNDARY_BY_MACHINE[environmentId] ?? null,
+    now,
+  });
+
 const ONE = "one@example.com";
 const TWO = "two@example.com";
 
-describe("claudeAccounts", () => {
+describe("usageAccounts", () => {
   it("shows one row per account, however many workers and machines use it", () => {
-    const accounts = claudeAccounts(
+    const accounts = accountsOn(
       machines(
         [
           login({ name: "Worker 2", email: TWO, weekly: 40 }),
@@ -86,7 +99,7 @@ describe("claudeAccounts", () => {
   });
 
   it("takes the newest reading, not an old one that said the account was used up", () => {
-    const [account] = claudeAccounts(
+    const [account] = accountsOn(
       machines(
         [
           login({
@@ -105,7 +118,7 @@ describe("claudeAccounts", () => {
   });
 
   it("says how old a reading is once it is stale", () => {
-    const [account] = claudeAccounts(
+    const [account] = accountsOn(
       machines([
         login({
           name: "Account 1",
@@ -116,11 +129,11 @@ describe("claudeAccounts", () => {
       ]),
       NOW,
     );
-    expect(account?.problem).toBe("Last read 8h ago");
+    expect(account?.problem).toBe("Read 8h ago");
   });
 
   it("does not call an account used up after its window has reset", () => {
-    const [account] = claudeAccounts(
+    const [account] = accountsOn(
       machines([
         login({
           name: "Account 1",
@@ -135,7 +148,7 @@ describe("claudeAccounts", () => {
   });
 
   it("keeps an account it cannot read on screen, with the reason", () => {
-    const accounts = claudeAccounts(
+    const accounts = accountsOn(
       machines([
         login({ name: "Account 1", email: ONE }),
         login({ name: "Account 2", email: TWO, weekly: 50, failed: true }),
@@ -152,7 +165,7 @@ describe("claudeAccounts", () => {
 
   it("marks where even spending would be, and how close to the limit it is", () => {
     const levels = [89, 90, 100].map((weekly) => {
-      const [account] = claudeAccounts(
+      const [account] = accountsOn(
         machines([login({ name: "Account 1", email: ONE, weekly })]),
         NOW,
       );
@@ -164,7 +177,7 @@ describe("claudeAccounts", () => {
 
   it("shows the Fable limit only once some of it is used", () => {
     const labels = [0, 5].map((fable) =>
-      claudeAccounts(
+      accountsOn(
         machines([login({ name: "Account 1", email: ONE, weekly: 2, fable })]),
         NOW,
       )[0]?.windows.map((window) => window.label),
@@ -172,14 +185,32 @@ describe("claudeAccounts", () => {
     expect(labels).toEqual([["Weekly"], ["Weekly", "Weekly · Fable"]]);
   });
 
-  it("leaves out other providers and switched-off logins", () => {
-    const accounts = claudeAccounts(
+  it("shows Codex next to Claude, and leaves out providers with no usage and switched-off logins", () => {
+    const accounts = accountsOn(
       machines([
-        login({ name: "Codex", driver: "codex", weekly: 10 }),
-        login({ name: "Old", email: ONE, enabled: false, weekly: 10 }),
+        login({ name: "", driver: "codex", email: ONE, weekly: 10 }),
+        login({ name: "Account 1", email: ONE, weekly: 10 }),
+        login({ name: "OpenCode", driver: "opencode", weekly: 10 }),
+        login({ name: "Old", email: TWO, enabled: false, weekly: 10 }),
       ]),
       NOW,
     );
-    expect(accounts).toEqual([]);
+    expect(accounts.map(({ name }) => name)).toEqual(["Account 1", "Codex"]);
+  });
+
+  it("puts each account under the side of the machine it is signed in on", () => {
+    const accounts = accountsOn(
+      machines(
+        [login({ name: "Work Claude", email: ONE, weekly: 1 })],
+        [login({ name: "Home Claude", email: TWO, weekly: 1 })],
+        [login({ name: "Unknown machine", weekly: 1 })],
+      ),
+      NOW,
+    );
+    const namesUnder = (boundary: Boundary, shownBoundaries: ReadonlyArray<Boundary>) =>
+      accountsInSection({ accounts, boundary, shownBoundaries }).map(({ name }) => name);
+    expect(namesUnder("work", ["work", "home"])).toEqual(["Unknown machine", "Work Claude"]);
+    expect(namesUnder("home", ["work", "home"])).toEqual(["Home Claude"]);
+    expect(namesUnder("work", ["work"])).toEqual(["Home Claude", "Unknown machine", "Work Claude"]);
   });
 });

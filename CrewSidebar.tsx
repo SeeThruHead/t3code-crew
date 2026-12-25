@@ -13,7 +13,8 @@ import {
 } from "~/components/ui/sidebar";
 import { cn } from "~/lib/utils";
 
-import { ClaudeUsagePanel } from "./ClaudeUsagePanel";
+import { accountsInSection } from "./AccountUsage";
+import { AccountUsageRows, useAccountUsage } from "./AccountUsageRows";
 import { leadsThread, type Captain, type Crew } from "./Crew";
 import {
   CaptainAvatar,
@@ -142,6 +143,8 @@ function OtherThreads(props: {
 }
 
 function CrewSections({ crew, route }: { crew: Crew; route: RouteThread | null }) {
+  const accounts = useAccountUsage();
+  const shownBoundaries = crew.sections.map((section) => section.boundary);
   return (
     <>
       {crew.sections.map((section) => (
@@ -153,6 +156,13 @@ function CrewSections({ crew, route }: { crew: Crew; route: RouteThread | null }
           <h2 className="px-2 text-xs font-medium text-sidebar-muted-foreground">
             {BOUNDARY_LABEL[section.boundary]}
           </h2>
+          <AccountUsageRows
+            accounts={accountsInSection({
+              accounts,
+              boundary: section.boundary,
+              shownBoundaries,
+            })}
+          />
           <SidebarMenu>
             {section.captains.map((captain) => (
               <CaptainRow key={captain.key} captain={captain} route={route} />
@@ -168,12 +178,9 @@ export function CrewSidebar() {
   const crew = useAtomValue(crewAtom);
   const route = useRouteThread();
   return (
-    <>
-      <ClaudeUsagePanel />
-      <nav aria-label="Crew" className="flex flex-col gap-4 pt-3">
-        <CrewSections crew={crew} route={route} />
-        {crew.unplaced.length > 0 ? <OtherThreads threads={crew.unplaced} route={route} /> : null}
-      </nav>
-    </>
+    <nav aria-label="Crew" className="flex flex-col gap-4 pt-3">
+      <CrewSections crew={crew} route={route} />
+      {crew.unplaced.length > 0 ? <OtherThreads threads={crew.unplaced} route={route} /> : null}
+    </nav>
   );
 }
