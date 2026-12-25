@@ -25,10 +25,10 @@ const LEVEL_TEXT: Readonly<Record<UsageLevel, string>> = {
   usedUp: "text-destructive-foreground",
 };
 
-const LEVEL_BAR: Readonly<Record<UsageLevel, string | undefined>> = {
-  fine: undefined,
-  nearlyUsed: "var(--warning)",
-  usedUp: "var(--destructive)",
+const LEVEL_BAR: Readonly<Record<UsageLevel, string>> = {
+  fine: "bg-sidebar-foreground/70",
+  nearlyUsed: "bg-warning",
+  usedUp: "bg-destructive",
 };
 
 const usedText = ({ level, usedPercent }: WindowUsage): string =>
@@ -36,12 +36,19 @@ const usedText = ({ level, usedPercent }: WindowUsage): string =>
 
 const windowSummary = (account: AccountUsage, window: WindowUsage): string =>
   [
-    `${account.name}, ${window.label}: ${usedText(window)} used`,
+    `${account.name}, ${window.label}: ${usedText(window)}${window.level === "usedUp" ? "" : " used"}`,
     ...(window.evenPacePercent === null
       ? []
       : [`even spending would be ${window.evenPacePercent}% by now`]),
-    ...(window.resetsIn === null ? [] : [window.resetsIn]),
+    ...(window.resetsIn === null ? [] : [`time to reset: ${window.resetsIn}`]),
   ].join(", ");
+
+const readableAccent = (accentColor: string | undefined): string | undefined => {
+  const accent = normalizeProviderAccentColor(accentColor);
+  return accent === undefined
+    ? undefined
+    : `color-mix(in oklab, ${accent} 65%, var(--sidebar-foreground))`;
+};
 
 function useFreshLimits() {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
@@ -75,70 +82,73 @@ export function useAccountUsage(): ReadonlyArray<AccountUsage> {
   });
 }
 
-function UsageBar({ account, window }: { account: AccountUsage; window: WindowUsage }) {
-  const color = LEVEL_BAR[window.level] ?? normalizeProviderAccentColor(account.accentColor);
+function AccountName({ account }: { account: AccountUsage }) {
   return (
     <span
-      role="img"
-      aria-label={windowSummary(account, window)}
-      className="relative block rounded-full text-sidebar-foreground"
-      style={{ height: 3, backgroundColor: "color-mix(in srgb, currentColor 14%, transparent)" }}
+      className="min-w-0 truncate text-xs text-sidebar-foreground"
+      style={{ color: readableAccent(account.accentColor) }}
+    >
+      {account.name}
+    </span>
+  );
+}
+
+function Underline({ window }: { window: WindowUsage }) {
+  return (
+    <span
+      aria-hidden
+      className="absolute inset-x-0 bottom-0.5 h-[3px] overflow-hidden rounded-full bg-sidebar-foreground/15"
     >
       <span
-        className="absolute inset-y-0 left-0 rounded-full"
-        style={{
-          width: `${window.usedPercent}%`,
-          minWidth: window.usedPercent > 0 ? 3 : 0,
-          backgroundColor: color ?? "currentColor",
-        }}
+        className={cn("absolute inset-y-0 left-0 rounded-full", LEVEL_BAR[window.level])}
+        style={{ width: `${window.usedPercent}%`, minWidth: window.usedPercent > 0 ? 3 : 0 }}
       />
       {window.evenPacePercent === null ? null : (
         <span
-          className="absolute"
-          style={{
-            top: -2,
-            bottom: -2,
-            width: 1,
-            left: `clamp(0px, calc(${window.evenPacePercent}% - 0.5px), calc(100% - 1px))`,
-            backgroundColor: "currentColor",
-          }}
+          className="absolute inset-y-0 w-0.5 bg-sidebar-muted-foreground"
+          style={{ left: `min(${window.evenPacePercent}%, calc(100% - 2px))` }}
         />
       )}
     </span>
   );
 }
 
-function WindowCell({ account, window }: { account: AccountUsage; window: WindowUsage }) {
+function WindowRow(props: { account: AccountUsage; window: WindowUsage; named: boolean }) {
+  const { account, window, named } = props;
   return (
-    <span className="flex min-w-0 flex-1 flex-col gap-1">
-      <span className="flex items-baseline gap-1 text-[11px] leading-none tabular-nums">
-        <span className={cn("font-medium", LEVEL_TEXT[window.level])}>{usedText(window)}</span>
-        <span className="min-w-0 truncate text-sidebar-muted-foreground">{window.label}</span>
-        <span className="ms-auto shrink-0 text-sidebar-muted-foreground">{window.resetsIn}</span>
+    <span
+      role="img"
+      aria-label={windowSummary(account, window)}
+      className="relative grid h-6 grid-cols-[minmax(0,1fr)_2.25rem_3rem_3.25rem] items-center gap-1 pb-1 text-2xs whitespace-nowrap tabular-nums"
+    >
+      {named ? <AccountName account={account} /> : <span />}
+      <span className="truncate text-sidebar-muted-foreground">{window.shortLabel}</span>
+      <span className={cn("text-right font-medium", LEVEL_TEXT[window.level])}>
+        {usedText(window)}
       </span>
-      <UsageBar account={account} window={window} />
+      <span className="text-right text-sidebar-muted-foreground">{window.resetsIn}</span>
+      <Underline window={window} />
     </span>
   );
 }
 
-function AccountRow({ account }: { account: AccountUsage }) {
+function AccountRows({ account }: { account: AccountUsage }) {
   return (
-    <span className="grid grid-cols-[4.5rem_1fr] items-end gap-2">
-      <span className="truncate text-xs leading-none text-sidebar-foreground">{account.name}</span>
-      <span className="flex min-w-0 flex-col gap-1">
-        {account.windows.length === 0 ? null : (
-          <span className="flex gap-2">
-            {account.windows.map((window) => (
-              <WindowCell key={window.id} account={account} window={window} />
-            ))}
-          </span>
-        )}
-        {account.problem === null ? null : (
-          <span className="truncate text-[11px] leading-none text-warning-foreground">
-            {account.problem}
-          </span>
-        )}
-      </span>
+    <span className="flex flex-col">
+      {account.problem === null ? null : (
+        <span className="flex h-6 items-center justify-between gap-2 text-2xs whitespace-nowrap">
+          <AccountName account={account} />
+          <span className="min-w-0 truncate text-warning-foreground">{account.problem}</span>
+        </span>
+      )}
+      {account.windows.map((window, index) => (
+        <WindowRow
+          key={window.id}
+          account={account}
+          window={window}
+          named={index === 0 && account.problem === null}
+        />
+      ))}
     </span>
   );
 }
@@ -147,14 +157,16 @@ export function AccountUsageRows({ accounts }: { accounts: ReadonlyArray<Account
   const navigate = useNavigate();
   if (accounts.length === 0) return null;
   return (
-    <button
-      type="button"
-      onClick={() => void navigate({ to: "/usage" })}
-      className="flex w-full cursor-pointer flex-col gap-2 rounded-md px-2 py-1.5 text-left hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-inset"
-    >
-      {accounts.map((account) => (
-        <AccountRow key={account.key} account={account} />
-      ))}
-    </button>
+    <div className="mx-2 mb-1 border-b border-sidebar-border pb-2">
+      <button
+        type="button"
+        onClick={() => void navigate({ to: "/usage" })}
+        className="flex w-full cursor-pointer flex-col rounded-sm text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+      >
+        {accounts.map((account) => (
+          <AccountRows key={account.key} account={account} />
+        ))}
+      </button>
+    </div>
   );
 }

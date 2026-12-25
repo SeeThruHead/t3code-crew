@@ -185,6 +185,17 @@ describe("usageAccounts", () => {
     expect(labels).toEqual([["Weekly"], ["Weekly", "Weekly · Fable"]]);
   });
 
+  it("names each window in a word, with the time left until it resets", () => {
+    const [account] = accountsOn(
+      machines([login({ name: "Account 1", email: ONE, weekly: 2, fable: 5 })]),
+      NOW,
+    );
+    expect(account?.windows.map(({ shortLabel, resetsIn }) => [shortLabel, resetsIn])).toEqual([
+      ["Week", "3d 12h"],
+      ["Fable", "3d 12h"],
+    ]);
+  });
+
   it("shows Codex next to Claude, and leaves out providers with no usage and switched-off logins", () => {
     const accounts = accountsOn(
       machines([

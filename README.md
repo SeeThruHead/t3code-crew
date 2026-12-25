@@ -2,7 +2,7 @@
 
 A plugin for T3 Code's sidebar. It shows the agents you talk to as captains, grouped into Home and Work, with each captain's workers nested under it. The section for the machine you are at comes first.
 
-A panel pinned to the top of the sidebar shows how much of each Claude account is used and when it resets. Logins that share an account (workers, other machines) share a row, which uses their newest reading. The mark on each bar is where even spending would be by now. A row says so when its reading is old or could not be made.
+Home and Work each start with their accounts: how much of each limit is used, underlined by a bar, and how long until it resets. Logins that share an account (workers, other machines) share a row, which uses their newest reading. The mark on each bar is where even spending would be by now. A row says so when its reading is old or could not be made.
 
 It runs on the fork at SeeThruHead/t3code, branch `sk/plugin-seam-nightly`. That branch starts at the T3 Code nightly tag `v0.1.16-nightly.20261212.6106` and adds a small plugin seam: plugins live in `apps/web/plugins/<name>/` (ignored by the fork's git), and the sidebar, chat header and message folding ask them first. The older `sk/plugin-seam` branch is on v0.1.15, which can't load a custom frontend.
 

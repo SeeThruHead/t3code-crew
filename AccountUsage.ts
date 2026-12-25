@@ -4,8 +4,8 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts";
-import { elapsedShare, type LimitPresentations } from "@t3tools/shared/usageLimits";
-import { formatResetsIn, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { elapsedShare, resetCountdown, type LimitPresentations } from "@t3tools/shared/usageLimits";
+import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 
 import type { EnvironmentBoundaries } from "./Crew";
 import type { Boundary } from "./TeamConfig";
@@ -27,6 +27,7 @@ export type UsageLevel = "fine" | "nearlyUsed" | "usedUp";
 export type WindowUsage = {
   readonly id: string;
   readonly label: string;
+  readonly shortLabel: string;
   readonly usedPercent: number;
   readonly evenPacePercent: number | null;
   readonly level: UsageLevel;
@@ -123,16 +124,34 @@ const isShown = (window: ServerProviderUsageWindow): boolean =>
 const hasResetSince = (window: ServerProviderUsageWindow, now: number): boolean =>
   window.resetsAt !== undefined && Date.parse(window.resetsAt) <= now;
 
+const shortLabel = ({ kind, label, windowDurationMins }: ServerProviderUsageWindow): string => {
+  const [, model] = label.split(" · ");
+  if (model !== undefined) return model;
+  if (kind === "session" && windowDurationMins !== undefined) {
+    return `${Math.round(windowDurationMins / 60)}h`;
+  }
+  if (kind === "weekly") return "Week";
+  if (kind === "monthly") return "Month";
+  return label;
+};
+
+const timeToReset = (window: ServerProviderUsageWindow, now: number): string | null => {
+  const countdown = resetCountdown(window, now);
+  if (countdown === null) return null;
+  return countdown.kind === "in" ? formatDuration(countdown.ms) : "now";
+};
+
 const windowUsage = (window: ServerProviderUsageWindow, now: number): WindowUsage => {
   const usedPercent = hasResetSince(window, now) ? 0 : Math.round(window.usedPercent);
   const elapsed = elapsedShare(window, now);
   return {
     id: window.id,
     label: window.label,
+    shortLabel: shortLabel(window),
     usedPercent,
     evenPacePercent: elapsed === null ? null : Math.round(elapsed * 100),
     level: usageLevel(usedPercent),
-    resetsIn: formatResetsIn(window, now, undefined, "refill"),
+    resetsIn: timeToReset(window, now),
   };
 };
 
