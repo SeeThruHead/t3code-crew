@@ -14,8 +14,6 @@ const MINUTE_MS = 60_000;
 const STALE_AFTER_MS = 15 * MINUTE_MS;
 const NEARLY_USED_PERCENT = 90;
 
-const ALWAYS_SHOWN_WINDOWS: ReadonlySet<string> = new Set(["five_hour", "seven_day"]);
-
 const DRIVER_NAMES: ReadonlyArray<readonly [driver: string, name: string]> = [
   ["claudeAgent", "Claude"],
   ["codex", "Codex"],
@@ -24,14 +22,19 @@ const DRIVER_NAMES: ReadonlyArray<readonly [driver: string, name: string]> = [
 
 export type UsageLevel = "fine" | "nearlyUsed" | "usedUp";
 
-export type WindowUsage = {
+export type WeekUsage = {
   readonly id: string;
-  readonly label: string;
-  readonly shortLabel: string;
+  readonly name: string;
   readonly usedPercent: number;
   readonly evenPacePercent: number | null;
   readonly level: UsageLevel;
   readonly resetsIn: string | null;
+};
+
+export type LimitWarning = {
+  readonly id: string;
+  readonly text: string;
+  readonly level: UsageLevel;
 };
 
 export type AccountUsage = {
@@ -39,7 +42,8 @@ export type AccountUsage = {
   readonly name: string;
   readonly boundary: Boundary | null;
   readonly accentColor: string | undefined;
-  readonly windows: ReadonlyArray<WindowUsage>;
+  readonly weeks: ReadonlyArray<WeekUsage>;
+  readonly warnings: ReadonlyArray<LimitWarning>;
   readonly problem: string | null;
 };
 
@@ -118,22 +122,16 @@ const staleness = (checkedAtMs: number, now: number): string | null => {
   return ageMs > STALE_AFTER_MS ? `Read ${ageLabel(ageMs)} ago` : null;
 };
 
-const isShown = (window: ServerProviderUsageWindow): boolean =>
-  ALWAYS_SHOWN_WINDOWS.has(window.id) || window.usedPercent > 0;
-
 const hasResetSince = (window: ServerProviderUsageWindow, now: number): boolean =>
   window.resetsAt !== undefined && Date.parse(window.resetsAt) <= now;
 
-const shortLabel = ({ kind, label, windowDurationMins }: ServerProviderUsageWindow): string => {
-  const [, model] = label.split(" · ");
-  if (model !== undefined) return model;
-  if (kind === "session" && windowDurationMins !== undefined) {
-    return `${Math.round(windowDurationMins / 60)}h`;
-  }
-  if (kind === "weekly") return "Week";
-  if (kind === "monthly") return "Month";
-  return label;
-};
+const usedPercentOf = (window: ServerProviderUsageWindow, now: number): number =>
+  hasResetSince(window, now) ? 0 : Math.round(window.usedPercent);
+
+const modelOf = ({ label }: ServerProviderUsageWindow): string | undefined => label.split(" · ")[1];
+
+const isShownWeek = (window: ServerProviderUsageWindow): boolean =>
+  window.kind === "weekly" && (modelOf(window) === undefined || window.usedPercent > 0);
 
 const timeToReset = (window: ServerProviderUsageWindow, now: number): string | null => {
   const countdown = resetCountdown(window, now);
@@ -141,18 +139,44 @@ const timeToReset = (window: ServerProviderUsageWindow, now: number): string | n
   return countdown.kind === "in" ? formatDuration(countdown.ms) : "now";
 };
 
-const windowUsage = (window: ServerProviderUsageWindow, now: number): WindowUsage => {
-  const usedPercent = hasResetSince(window, now) ? 0 : Math.round(window.usedPercent);
+const weekUsage = (input: {
+  readonly accountName: string;
+  readonly window: ServerProviderUsageWindow;
+  readonly now: number;
+}): WeekUsage => {
+  const { accountName, window, now } = input;
+  const model = modelOf(window);
+  const usedPercent = usedPercentOf(window, now);
   const elapsed = elapsedShare(window, now);
   return {
     id: window.id,
-    label: window.label,
-    shortLabel: shortLabel(window),
+    name: model === undefined ? accountName : `${accountName} ${model}`,
     usedPercent,
     evenPacePercent: elapsed === null ? null : Math.round(elapsed * 100),
     level: usageLevel(usedPercent),
     resetsIn: timeToReset(window, now),
   };
+};
+
+const limitName = ({ kind, label, windowDurationMins }: ServerProviderUsageWindow): string => {
+  if (kind === "session" && windowDurationMins !== undefined) {
+    return `${Math.round(windowDurationMins / 60)}-hour limit`;
+  }
+  return label.endsWith("limit") ? label : `${label} limit`;
+};
+
+const limitWarning = (
+  window: ServerProviderUsageWindow,
+  now: number,
+): ReadonlyArray<LimitWarning> => {
+  if (window.kind === "weekly") return [];
+  const usedPercent = usedPercentOf(window, now);
+  const level = usageLevel(usedPercent);
+  if (level === "fine") return [];
+  const used = level === "usedUp" ? "used up" : `${usedPercent}%`;
+  const resetsIn = timeToReset(window, now);
+  const reset = resetsIn === null ? "" : `, resets in ${resetsIn}`;
+  return [{ id: window.id, text: `${limitName(window)} ${used}${reset}`, level }];
 };
 
 const accountUsage = (input: {
@@ -163,15 +187,17 @@ const accountUsage = (input: {
 }): AccountUsage => {
   const [first] = input.logins.toSorted((a, b) => a.name.localeCompare(b.name));
   const newest = newestLimits(input.logins);
+  const windows = newest?.limits.windows ?? [];
+  const name = first?.name ?? "Account";
   return {
     key: input.accountKey,
-    name: first?.name ?? "Account",
+    name,
     boundary: first === undefined ? null : input.environmentBoundaries(first.environmentId),
     accentColor: first?.provider.accentColor,
-    windows:
-      newest === null
-        ? []
-        : newest.limits.windows.filter(isShown).map((window) => windowUsage(window, input.now)),
+    weeks: windows
+      .filter(isShownWeek)
+      .map((window) => weekUsage({ accountName: name, window, now: input.now })),
+    warnings: windows.flatMap((window) => limitWarning(window, input.now)),
     problem:
       newest === null ? unreadableReason(input.logins) : staleness(newest.checkedAtMs, input.now),
   };

@@ -16,6 +16,7 @@ type LoginInput = {
   readonly checkedAt?: string;
   readonly weekly?: number;
   readonly fable?: number;
+  readonly fiveHour?: number;
   readonly resetsAt?: string;
   readonly failed?: boolean;
 };
@@ -23,6 +24,18 @@ type LoginInput = {
 const limits = (input: LoginInput) => ({
   checkedAt: input.checkedAt ?? "2026-12-23T18:58:00.000Z",
   windows: [
+    ...(input.fiveHour === undefined
+      ? []
+      : [
+          {
+            id: "primary",
+            kind: "session",
+            label: "Session",
+            windowDurationMins: 300,
+            usedPercent: input.fiveHour,
+            resetsAt: "2026-12-23T23:14:00.000Z",
+          },
+        ]),
     {
       id: "seven_day",
       kind: "weekly",
@@ -92,7 +105,7 @@ describe("usageAccounts", () => {
       ),
       NOW,
     );
-    expect(accounts.map(({ name, windows }) => [name, windows[0]?.usedPercent])).toEqual([
+    expect(accounts.map(({ name, weeks }) => [name, weeks[0]?.usedPercent])).toEqual([
       ["Account 1", 2],
       ["Account 2", 40],
     ]);
@@ -113,7 +126,7 @@ describe("usageAccounts", () => {
       ),
       NOW,
     );
-    expect(account?.windows[0]?.usedPercent).toBe(2);
+    expect(account?.weeks[0]?.usedPercent).toBe(2);
     expect(account?.problem).toBeNull();
   });
 
@@ -144,7 +157,7 @@ describe("usageAccounts", () => {
       ]),
       NOW,
     );
-    expect(account?.windows[0]).toMatchObject({ usedPercent: 0, level: "fine" });
+    expect(account?.weeks[0]).toMatchObject({ usedPercent: 0, level: "fine" });
   });
 
   it("keeps an account it cannot read on screen, with the reason", () => {
@@ -156,7 +169,7 @@ describe("usageAccounts", () => {
       ]),
       NOW,
     );
-    expect(accounts.map(({ name, windows, problem }) => [name, windows.length, problem])).toEqual([
+    expect(accounts.map(({ name, weeks, problem }) => [name, weeks.length, problem])).toEqual([
       ["Account 1", 0, "Not read yet"],
       ["Account 2", 0, "Could not read limits."],
       ["Account 3", 0, "Signed out"],
@@ -169,7 +182,7 @@ describe("usageAccounts", () => {
         machines([login({ name: "Account 1", email: ONE, weekly })]),
         NOW,
       );
-      return account?.windows[0];
+      return account?.weeks[0];
     });
     expect(levels.map((window) => window?.level)).toEqual(["fine", "nearlyUsed", "usedUp"]);
     expect(levels[0]?.evenPacePercent).toBe(50);
@@ -180,19 +193,37 @@ describe("usageAccounts", () => {
       accountsOn(
         machines([login({ name: "Account 1", email: ONE, weekly: 2, fable })]),
         NOW,
-      )[0]?.windows.map((window) => window.label),
+      )[0]?.weeks.map((week) => week.name),
     );
-    expect(labels).toEqual([["Weekly"], ["Weekly", "Weekly · Fable"]]);
+    expect(labels).toEqual([["Account 1"], ["Account 1", "Account 1 Fable"]]);
   });
 
-  it("names each window in a word, with the time left until it resets", () => {
+  it("names every line, with the time left until it resets", () => {
     const [account] = accountsOn(
       machines([login({ name: "Account 1", email: ONE, weekly: 2, fable: 5 })]),
       NOW,
     );
-    expect(account?.windows.map(({ shortLabel, resetsIn }) => [shortLabel, resetsIn])).toEqual([
-      ["Week", "3d 12h"],
-      ["Fable", "3d 12h"],
+    expect(account?.weeks.map(({ name, resetsIn }) => [name, resetsIn])).toEqual([
+      ["Account 1", "3d 12h"],
+      ["Account 1 Fable", "3d 12h"],
+    ]);
+  });
+
+  it("draws only weeks, and mentions a shorter limit once it is nearly used", () => {
+    const shown = [89, 99, 100].map((fiveHour) => {
+      const [account] = accountsOn(
+        machines([login({ name: "Codex", driver: "codex", weekly: 16, fiveHour })]),
+        NOW,
+      );
+      return [
+        account?.weeks.map(({ name, usedPercent }) => [name, usedPercent]),
+        account?.warnings.map(({ text }) => text),
+      ];
+    });
+    expect(shown).toEqual([
+      [[["Codex", 16]], []],
+      [[["Codex", 16]], ["5-hour limit 99%, resets in 4h 14m"]],
+      [[["Codex", 16]], ["5-hour limit used up, resets in 4h 14m"]],
     ]);
   });
 
